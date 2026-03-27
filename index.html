@@ -65,10 +65,13 @@
     </form>
     <script src="/socket.io/socket.io.js"></script>
     <script>
+      let counter = 0;
       const socket = io({
-        auth:{
-          serverOffset:0
-        }
+        retries: 3,
+        ackTimeout: 10000,
+        auth: {
+          serverOffset: 0,
+        },
       });
 
       const form = document.getElementById("form");
@@ -78,11 +81,35 @@
       form.addEventListener("submit", (e) => {
         e.preventDefault();
         if (input.value) {
-          socket.emit("chat message", input.value);
+          const clientOffset = `${socket.id}-${counter++}`;
+          // emit("chat message", input.value, clientOffset);
+          socket.emit(
+            "chat message",
+            input.value,
+            clientOffset,
+            (err, response) => {
+              debugger
+              if (err) {
+                // 超时或网络错误
+                console.error("消息发送失败:", err);
+                // 可以显示错误提示，并尝试重试
+                return;
+              }
+              // 检查业务状态码
+              if (response.statusCode === 200) {
+                console.log("消息发送成功:", response.message);
+              } else if (response.statusCode === 400) {
+                console.log("消息重复:", response.message);
+              } else {
+                console.log("未知响应:", response);
+              }
+            },
+          );
           input.value = "";
         }
       });
-      socket.on("chat message", (msg,serverOffset) => {
+
+      socket.on("chat message", (msg, serverOffset) => {
         const item = document.createElement("li");
         item.textContent = msg;
         messages.appendChild(item);
@@ -90,10 +117,11 @@
         socket.auth.serverOffset = serverOffset;
       });
 
-      // socket.onAny((eventName, ...args) => {
-      //   console.log("receive eventName", eventName);
-      //   console.log("receive args", args);
-      // });
+      // 调试：查看所有接收的事件
+      socket.onAny((eventName, ...args) => {
+        console.log("receive eventName:", eventName);
+        console.log("receive args:", args);
+      });
 
       // socket.onAnyOutgoing((eventName, ...args) => {
       //   console.log("outgoing eventName", eventName);
